@@ -262,9 +262,41 @@ body.holding .board{box-shadow:inset 0 0 0 2px rgba(255,255,255,.08),0 0 24px rg
 /* fin de partie animée */
 .popin{animation:appear .4s cubic-bezier(.3,1.7,.5,1) both}
 .xpg{color:var(--accent);font-weight:800}
+
+/* écran de démarrage */
+#splash{position:fixed;inset:0;z-index:300;display:grid;place-items:center;background:radial-gradient(120% 80% at 50% 30%,#2a3f9e 0%,#16236a 50%,#070c2a 100%);transition:opacity .5s,transform .5s;cursor:pointer}
+#splash.out{opacity:0;transform:scale(1.08);pointer-events:none}
+.sp-in{position:relative;display:flex;flex-direction:column;align-items:center;gap:18px}
+.sp-grid{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:6px}
+.sp-grid .pc{position:relative;border-radius:14%;animation:spdrop .55s cubic-bezier(.3,1.5,.5,1) both;animation-delay:var(--d)}
+@keyframes spdrop{from{transform:translateY(-70vh) rotate(-25deg);opacity:0}}
+.sp-grid.boom .pc{animation:spboom .5s ease-in forwards;animation-delay:var(--b)}
+@keyframes spboom{30%{transform:scale(1.2);filter:brightness(2)}100%{transform:translate(var(--x),var(--y)) scale(0) rotate(90deg);opacity:0}}
+.sp-ring{position:absolute;top:84px;left:50%;width:60px;height:60px;margin:-30px;border-radius:50%;border:6px solid #ffd60a;box-shadow:0 0 30px #ffd60a;opacity:0}
+.sp-ring.go{animation:ring .7s ease-out forwards}
+.sp-logo{font:400 clamp(52px,16vw,72px)/1 "Lilita One",Nunito,sans-serif;color:#fff;text-shadow:0 5px 0 #3b56d6,0 14px 30px rgba(0,0,0,.45);opacity:0;transform:scale(.3)}
+.sp-logo b{font-weight:400;color:#ffd60a;text-shadow:0 5px 0 #c47a00,0 14px 30px rgba(0,0,0,.45)}
+.sp-logo.go{animation:splogo .6s cubic-bezier(.3,1.7,.5,1) forwards}
+@keyframes splogo{to{opacity:1;transform:scale(1)}}
+.sp-tag{color:#9fb0e6;font-size:15px;letter-spacing:.5px;opacity:0;transition:opacity .5s}
+.sp-tag.go{opacity:1}
+.sp-ver{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 18px);left:0;right:0;text-align:center;font-size:12px;color:rgba(159,176,230,.6)}
+/* mise à jour */
+.upd-ic{font-size:44px;line-height:1;animation:bob 1.6s ease-in-out infinite}
+.notes{margin:10px 0 0;padding:0;list-style:none;text-align:left;display:grid;gap:6px}
+.notes li{background:rgba(0,0,0,.22);border-radius:12px;padding:8px 12px;font-size:14px}
+.notes li::before{content:"★ ";color:var(--accent)}
+#updating{position:fixed;inset:0;z-index:400;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(120% 80% at 50% 30%,#2a3f9e,#070c2a);padding:40px}
+#updating.show{display:flex}#updating .bar{width:min(70vw,260px);height:12px}#updating p{color:var(--muted)}
 </style>
 </head>
 <body data-theme="classic">
+<div id="splash"><div class="sp-in">
+  <div class="sp-grid" id="spGrid"></div>
+  <div class="sp-ring"></div>
+  <div class="sp-logo">Bloc<b>Boom</b></div>
+  <div class="sp-tag">Place. Remplis. Fais boom.</div>
+</div><div class="sp-ver" id="spVer"></div></div>
 <div class="aura"><i></i><i></i><i></i></div>
 <div class="sky" id="sky"></div>
 
@@ -318,6 +350,22 @@ body.holding .board{box-shadow:inset 0 0 0 2px rgba(255,255,255,.08),0 0 24px rg
   <div class="row"><button class="cta soft wide" id="sheetClose">Fermer</button></div>
 </div></div>
 
+<div class="modal" id="updModal"><div class="card">
+  <div class="upd-ic">⬆️</div>
+  <h2>Mise à jour disponible</h2>
+  <p id="updVer"></p>
+  <ul class="notes" id="updNotes"></ul>
+  <div class="row"><button class="cta wide" id="updBtn">Mettre à jour</button></div>
+  <div class="row" style="margin-top:6px"><button class="link" id="updLater">Plus tard</button></div>
+</div></div>
+<div class="modal" id="newsModal"><div class="card">
+  <div class="upd-ic">✨</div>
+  <h2>Nouveautés</h2>
+  <p id="newsVer"></p>
+  <ul class="notes" id="newsNotes"></ul>
+  <div class="row"><button class="cta wide" id="newsBtn">C'est parti !</button></div>
+</div></div>
+<div id="updating"><div class="bar"><i id="updBar"></i></div><p>Installation de la mise à jour…</p></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -742,10 +790,43 @@ $('#tAch').onclick=showAch;$('#chestBtn').onclick=openChest;
 $('#sheetClose').onclick=()=>$('#sheet').classList.remove('show');
 window.addEventListener('resize',updateMini);
 
+/* ---------- Version, mises à jour, nouveautés ---------- */
+const APP_VERSION='1.4';
+const CHANGELOG={
+ '1.4':['Écran de démarrage animé','Mises à jour automatiques avec écran des nouveautés','Réserve déplacée en haut à droite'],
+ '1.3':['Réserve pour garder une pièce de côté','Coffre à ouvrir en fin de partie','Série de jours 🔥, rival à battre et 20 succès','Vibrations et écran de fin animé'],
+ '1.2':['Détection d\'impasse','Fond animé, mode fièvre et alerte danger']};
+const onWeb=/github\.io$/.test(location.hostname);
+let updShown=false;
+async function checkUpdate(){if(!onWeb||updShown)return;try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
+ if(j.v&&j.v!==APP_VERSION&&parseFloat(j.v)>parseFloat(APP_VERSION)){updShown=true;$('#updVer').textContent='Version '+j.v+' (tu as la '+APP_VERSION+')';
+  $('#updNotes').innerHTML=(j.notes||[]).map(n=>'<li>'+esc(n)+'</li>').join('');$('#updModal').classList.add('show');$('#updBtn').onclick=()=>doUpdate(j.v)}}catch(e){}}
+function doUpdate(v){$('#updModal').classList.remove('show');const u=$('#updating');u.classList.add('show');const bar=$('#updBar');bar.style.width='0';
+ requestAnimationFrame(()=>{bar.style.transition='width 1.2s ease';bar.style.width='100%'});
+ setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(v)+'&t='+Date.now()),1300)}
+$('#updLater').onclick=()=>$('#updModal').classList.remove('show');
+function showNews(){const prev=P.seenV;P.seenV=APP_VERSION;saveP();if(!prev||prev===APP_VERSION)return;
+ const vs=Object.keys(CHANGELOG).filter(v=>parseFloat(v)>parseFloat(prev)).sort((a,b)=>parseFloat(b)-parseFloat(a));if(!vs.length)return;
+ $('#newsVer').textContent='Version '+APP_VERSION;$('#newsNotes').innerHTML=vs.flatMap(v=>CHANGELOG[v]).map(n=>'<li>'+esc(n)+'</li>').join('');
+ $('#newsModal').classList.add('show');confetti(40)}
+$('#newsBtn').onclick=()=>{$('#newsModal').classList.remove('show');unlock();sfx.pick()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+/* ---------- Écran de démarrage ---------- */
+function splash(done){const sp=$('#splash'),gr=$('#spGrid');$('#spVer').textContent='v'+APP_VERSION;
+ const cols=['#ff4d6d','#ffd60a','#2ee59d','#3fa9ff','#8c6bff','#ff9f1c','#00d4e0','#ff5ec8','#ffd60a'];
+ cols.forEach((c,k)=>{const d=document.createElement('div');d.className='pc';const a=Math.random()*6.28;
+  d.style.cssText=`--c:${c};--d:${k*.07}s;--b:${(Math.abs(k%3-1)+Math.abs((k/3|0)-1))*.05}s;--x:${Math.cos(a)*160}px;--y:${Math.sin(a)*160}px`;gr.appendChild(d)});
+ let finished=false;const end=()=>{if(finished)return;finished=true;sp.classList.add('out');setTimeout(()=>sp.remove(),550);done()};
+ setTimeout(()=>{gr.classList.add('boom');$('.sp-ring').classList.add('go');vib(20)},1050);
+ setTimeout(()=>$('.sp-logo').classList.add('go'),1250);
+ setTimeout(()=>$('.sp-tag').classList.add('go'),1600);
+ setTimeout(end,2500);sp.addEventListener('click',end)}
 /* ---------- Démarrage ---------- */
 applyTheme();fillMissions();
 if(!load('classic'))newGame('classic');else renderTray();
 updateMini();showHome();
+splash(()=>{showNews();checkUpdate()});
+if(location.search.includes('v='))history.replaceState(null,'',location.pathname);
 }
 </script>
 </body>
