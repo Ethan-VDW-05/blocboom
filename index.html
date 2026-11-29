@@ -288,6 +288,24 @@ body.holding .board{box-shadow:inset 0 0 0 2px rgba(255,255,255,.08),0 0 24px rg
 .notes li::before{content:"★ ";color:var(--accent)}
 #updating{position:fixed;inset:0;z-index:400;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(120% 80% at 50% 30%,#2a3f9e,#070c2a);padding:40px}
 #updating.show{display:flex}#updating .bar{width:min(70vw,260px);height:12px}#updating p{color:var(--muted)}
+
+/* ===== Panique : vignette rouge + battement de cœur ===== */
+.vign{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;--o:0;transition:opacity .6s;box-shadow:inset 0 0 90px 24px rgba(255,30,60,.75),inset 0 0 0 3px rgba(255,60,80,.6)}
+body[data-danger="1"] .vign{--o:.28;animation:beat 1.7s ease-in-out infinite}
+body[data-danger="2"] .vign{--o:.55;animation:beat 1.05s ease-in-out infinite}
+body[data-danger="3"] .vign{--o:.8;animation:beat .68s ease-in-out infinite}
+@keyframes beat{0%,100%{opacity:var(--o)}12%{opacity:calc(var(--o)*1.5)}26%{opacity:calc(var(--o)*.8)}40%{opacity:calc(var(--o)*1.25)}}
+body[data-danger] .case::after{animation:danger var(--bt,1.1s) ease-in-out infinite}
+body[data-danger="1"]{--bt:1.7s}body[data-danger="2"]{--bt:1.05s}body[data-danger="3"]{--bt:.68s}
+body[data-danger="2"] .cell:not(.filled):not(.ghost):not(.clearing),body[data-danger="3"] .cell:not(.filled):not(.ghost):not(.clearing){background:color-mix(in srgb,var(--hole) 78%,#ff2a4a)}
+body[data-danger="3"] .score{color:#ffb3bf;animation:tremble .12s linear infinite}
+@keyframes tremble{25%{transform:translate(1px,-1px)}50%{transform:translate(-1px,1px)}75%{transform:translate(1px,1px)}}
+.dtag{position:absolute;left:0;top:50%;transform:translateY(-50%) scale(.6);opacity:0;display:flex;flex-direction:column;align-items:center;gap:2px;width:84px;padding:8px 4px;border-radius:16px;background:rgba(255,40,70,.18);border:2px solid rgba(255,77,109,.6);color:#ff8095;font-size:12px;transition:opacity .3s,transform .3s cubic-bezier(.3,1.7,.5,1)}
+.dtag span{font-size:22px;line-height:1}
+body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:translateY(-50%) scale(1);animation:dpulse var(--bt) ease-in-out infinite}
+@keyframes dpulse{50%{box-shadow:0 0 18px rgba(255,60,90,.7);background:rgba(255,40,70,.32)}}
+.case.relief{box-shadow:0 0 0 3px rgba(46,229,157,.7),0 8px 0 var(--caseb),0 0 50px 8px rgba(46,229,157,.6)!important}
+@media (prefers-reduced-motion:reduce){.vign,.dtag,body[data-danger="3"] .score{animation:none!important}}
 </style>
 </head>
 <body data-theme="classic">
@@ -297,6 +315,7 @@ body.holding .board{box-shadow:inset 0 0 0 2px rgba(255,255,255,.08),0 0 24px rg
   <div class="sp-logo">Bloc<b>Boom</b></div>
   <div class="sp-tag">Place. Remplis. Fais boom.</div>
 </div><div class="sp-ver" id="spVer"></div></div>
+<div class="vign" id="vign"></div>
 <div class="aura"><i></i><i></i><i></i></div>
 <div class="sky" id="sky"></div>
 
@@ -306,7 +325,7 @@ body.holding .board{box-shadow:inset 0 0 0 2px rgba(255,255,255,.08),0 0 24px rg
     <div class="logo">Bloc<b>Boom</b></div>
     <button class="btn" id="undoBtn" aria-label="Annuler le dernier coup"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="badge" id="undoCount">1</span></button>
   </header>
-  <div class="scores"><div class="holdslot" id="hold"><span class="hl">Réserve</span><div class="hin" id="holdIn"></div></div>
+  <div class="scores"><div class="dtag" id="dtag"><span>⚠</span><b id="dtagTxt">Attention</b></div><div class="holdslot" id="hold"><span class="hl">Réserve</span><div class="hin" id="holdIn"></div></div>
     <div class="best"><span class="tag" id="modeTag">Zen</span><svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg><span id="best">0</span></div>
     <div class="score" id="score">0</div>
     <div class="combo" id="combo"><span id="comboTxt">Combo x1</span><span class="dots" id="dots"><i></i><i></i><i></i></span></div>
@@ -507,7 +526,7 @@ function render(){
  bestEl.textContent=P.best[mode];$('#modeTag').hidden=mode!=='zen';
  if(score<shown){shown=score;scoreEl.textContent=score}
  if(!ticking&&shown!==score){ticking=true;requestAnimationFrame(tickScore)}
- document.body.classList.toggle('fever',combo>=5&&!over);caseEl.classList.toggle('danger',!over&&grid.filter(Boolean).length>=40);$('#comboTxt').textContent='Combo x'+combo;comboEl.classList.toggle('on',combo>1);comboEl.classList.toggle('hot',combo>=4&&combo<7);comboEl.classList.toggle('fire',combo>=7);
+ document.body.classList.toggle('fever',combo>=5&&!over);updateDanger();$('#comboTxt').textContent='Combo x'+combo;comboEl.classList.toggle('on',combo>1);comboEl.classList.toggle('hot',combo>=4&&combo<7);comboEl.classList.toggle('fire',combo>=7);
  [...$('#dots').children].forEach((d,k)=>d.classList.toggle('on',k<3-sinceClear));
  $('#undoCount').textContent=undos;$('#undoBtn').disabled=!hist||undos<=0;
  slots.forEach((s,i)=>s.classList.toggle('nofit',!!tray[i]&&!fitsAnywhere(grid,tray[i].cells)));holdEl.classList.toggle('nofit',!!hold&&!fitsAnywhere(grid,hold.cells));holdEl.classList.toggle('hint',!hold&&!over&&tray.some(Boolean)&&!tray.some(p=>p&&fitsAnywhere(grid,p.cells)))}
@@ -518,6 +537,26 @@ function renderTray(){slots.forEach((s,i)=>{s.innerHTML='';const p=tray[i];if(!p
  holdIn.innerHTML='';holdEl.classList.toggle('full',!!hold);if(hold){const el=pieceEl(hold,'var(--mini)','2px');el.classList.add('mini');if(hold.isNew){el.classList.add('appear');hold.isNew=false}holdIn.appendChild(el)}
  render()}
 
+/* ---------- Panique ---------- */
+// Danger = remplissage + nombre de positions encore possibles pour tes pièces
+let dangerLvl=0,beatTimer=null;
+function placements(cs){let n=0;for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(canPlace(grid,cs,r,c))n++;return n}
+function computeDanger(){if(over||!grid||$('#home').classList.contains('show'))return 0;
+ const pieces=[...tray,hold].filter(Boolean);if(!pieces.length)return 0;
+ const fill=grid.filter(Boolean).length,mob=pieces.map(p=>placements(p.cells)),total=mob.reduce((a,b)=>a+b,0),stuck=mob.filter(m=>m===0).length;
+ if(deadEnd)return 3;
+ if(total<=3||(stuck>0&&total<=6)||fill>=52)return 3;
+ if(total<=10||stuck>=1||fill>=45)return 2;
+ if(total<=24||fill>=36)return 1;
+ return 0}
+function updateDanger(){const lvl=computeDanger();if(lvl===dangerLvl)return;const prev=dangerLvl;dangerLvl=lvl;
+ if(lvl)document.body.dataset.danger=lvl;else delete document.body.dataset.danger;
+ $('#dtagTxt').textContent=lvl>=3?'Critique !':'Attention';
+ if(lvl>=2&&prev<2)vib(15);
+ if(prev>=2&&lvl===0&&!over){banner('Ouf !');caseEl.classList.add('relief');setTimeout(()=>caseEl.classList.remove('relief'),700);tone(523,.12,'triangle',.08,0,1.2);tone(784,.16,'triangle',.08,.1,1.1)}
+ clearInterval(beatTimer);beatTimer=null;
+ if(lvl>=2){const ms=lvl===3?680:1050;beatTimer=setInterval(()=>{if(document.hidden||$('#home').classList.contains('show')||over)return;
+  tone(62,.14,'sine',lvl===3?.32:.22,0,.6);tone(55,.14,'sine',lvl===3?.26:.17,.17,.6)},ms)}}
 /* ---------- Effets ---------- */
 function cellCenter(r,c){const w=wrap.getBoundingClientRect(),m=metrics();return {x:m.x-w.left+c*m.pitch+m.size/2,y:m.y-w.top+r*m.pitch+m.size/2}}
 function popup(txt,r,c,lvl=1){const p=cellCenter(r,c),d=document.createElement('div');d.className='pop';d.textContent=txt;d.style.fontSize=Math.min(26+lvl*5,54)+'px';d.style.left=p.x+'px';d.style.top=p.y+'px';wrap.appendChild(d);setTimeout(()=>d.remove(),950)}
@@ -664,7 +703,7 @@ function checkOver(){deadEnd=false;const pool=[...tray,hold].filter(Boolean);con
  if(mode==='zen'){setTimeout(()=>{tray=genSet(true);banner('Nouvelles pièces');sfx.deal();renderTray();save()},450);return}
  over=true;save();if(deadEnd)setTimeout(()=>banner('Impasse !'),200);
  overTimers.push(setTimeout(()=>{cellEls.forEach((el,i)=>el.style.transitionDelay=(Math.floor(i/N)*70+(i%N)*12)+'ms');boardEl.classList.add('dead');shake(6);sfx.over();vib(60)},450));
- overTimers.push(setTimeout(showOver,deadEnd?1700:1400))}
+ overTimers.push(setTimeout(()=>{dangerLvl=-1;updateDanger()},1300));overTimers.push(setTimeout(showOver,deadEnd?1700:1400))}
 function showOver(){countUp($('#finalScore'),score);$('#overTitle').textContent=deadEnd?'Plus de solution !':'Plus de place !';const os=$('#overSub');os.hidden=!deadEnd;os.textContent='Tes pièces ne peuvent plus toutes rentrer, quel que soit l\'ordre.';
  const best=P.best[mode],rl=$('#recordLine');
  if(score>startBest&&startBest>0)rl.innerHTML='<span class="pill">Nouveau record ! 🎉</span>';
@@ -735,7 +774,7 @@ function showSettings(){const tg=(id,on,l)=>`<div class="set"><span>${l}</span><
  ()=>{$('#sSnd').onclick=()=>{unlock();P.sound=!P.sound;saveP();sfx.pick();showSettings()};$('#sMus').onclick=()=>{unlock();P.music=!P.music;saveP();showSettings()};$('#sHap').onclick=()=>{P.haptic=P.haptic===false;saveP();vib(10);showSettings()}})}
 
 /* ---------- Accueil ---------- */
-function showHome(){musicStop();if(drag)cancelDrag();updateLevelUI();
+function showHome(){musicStop();setTimeout(updateDanger,0);if(drag)cancelDrag();updateLevelUI();
  const can=hasSave('classic');$('#playBtn').textContent=can?'Continuer':'Jouer';$('#newBtn').hidden=!can;
  $('#zenBtn').textContent=hasSave('zen')?'Continuer en Zen':'Mode Zen';
  fillMissions();$('#misBadge').hidden=!P.missions.some(m=>m.p>0);updateStreakUI();loadRival();P.ach=P.ach||{};$('#achCount').textContent=ACH.filter(a=>P.ach[a[0]]).length+'/'+ACH.length;
@@ -791,8 +830,9 @@ $('#sheetClose').onclick=()=>$('#sheet').classList.remove('show');
 window.addEventListener('resize',updateMini);
 
 /* ---------- Version, mises à jour, nouveautés ---------- */
-const APP_VERSION='1.4';
+const APP_VERSION='1.5';
 const CHANGELOG={
+ '1.5':['Mode panique : bords rouges et battements de cœur quand la grille devient critique','« Ouf ! » quand tu te sors d\'une situation critique'],
  '1.4':['Écran de démarrage animé','Mises à jour automatiques avec écran des nouveautés','Réserve déplacée en haut à droite'],
  '1.3':['Réserve pour garder une pièce de côté','Coffre à ouvrir en fin de partie','Série de jours 🔥, rival à battre et 20 succès','Vibrations et écran de fin animé'],
  '1.2':['Détection d\'impasse','Fond animé, mode fièvre et alerte danger']};
