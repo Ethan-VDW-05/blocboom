@@ -835,7 +835,10 @@ function startDrag(i,e){const p=getP(i),m=metrics(),gap=m.pitch-m.size;
  try{slotEl(i).setPointerCapture(e.pointerId)}catch(err){}
  slotEl(i).classList.add('lifted');document.body.classList.add('holding');moveDrag(e);sfx.pick()}
 function moveDrag(e){const d=drag,m=d.m;let x,y;
- if(d.touch){x=d.sx+(e.clientX-d.sx)*d.kx-d.w/2;y=d.sy+(e.clientY-d.sy)*d.ky-d.h-m.size*d.lift}
+ if(d.touch&&d.slot===3){// réserve : toujours au-dessus du doigt, même écart que les pièces du bas (réduit seulement s'il n'y a pas la place en haut)
+  if(d.gap==null)d.gap=Math.min(m.size*LIFT,Math.max(d.sy-d.h-6,-d.h*.25));
+  x=e.clientX-d.w/2;y=e.clientY-d.h-d.gap}
+ else if(d.touch){x=d.sx+(e.clientX-d.sx)*d.kx-d.w/2;y=d.sy+(e.clientY-d.sy)*d.ky-d.h-m.size*d.lift}
  else{x=e.clientX-d.w/2;y=e.clientY-d.h/2}
  x=Math.min(Math.max(x,-d.w/2),innerWidth-d.w/2);y=Math.min(Math.max(y,-d.h/2),innerHeight-d.h/2);
  d.el.style.transform=`translate(${x}px,${y}px)`;
@@ -870,8 +873,9 @@ $('#sheetClose').onclick=()=>$('#sheet').classList.remove('show');
 window.addEventListener('resize',updateMini);
 
 /* ---------- Version, mises à jour, nouveautés ---------- */
-const APP_VERSION='1.8';
+const APP_VERSION='1.9';
 const CHANGELOG={
+ '1.9':['La pièce de la réserve reste toujours au-dessus de ton doigt'],
  '1.8':['La pièce de la réserve se prend exactement comme celles du bas'],
  '1.7':['Contour doré pendant le glisser quand l\'endroit est bon (brillant si parfait)','Bonus +5 / +15 points pour une pièce bien placée','Pièce de la réserve mieux placée sous le doigt'],
  '1.6':['Message « Bien placé ! » / « Parfait ! » quand une pièce s\'emboîte bien','Mode panique seulement quand c\'est vraiment critique','Pièce de la réserve plus agréable à reprendre','Nouveau succès : Sur mesure'],
