@@ -831,15 +831,11 @@ function showGhost(){clearGhost();const {p,r,c}=drag,g=grid.slice();
  if(!fl.n){const placed=p.cells.map(([dr,dc])=>(r+dr)*N+c+dc),lv=niceLevel(placed,g);if(lv){placed.forEach(i=>cellEls[i].classList.add(lv===2?'perfect':'good'));if(drag.lastLv!==lv){vib(4);tone(lv===2?1175:988,.04,'sine',.03,0,1.1)}}drag.lastLv=lv}}
 function startDrag(i,e){const p=getP(i),m=metrics(),gap=m.pitch-m.size;
  const el=pieceEl(p,m.size,gap);el.id='drag';document.body.appendChild(el);
- drag={slot:i,p,el,m,w:p.w*m.pitch-gap,h:p.h*m.pitch-gap,touch:e.pointerType!=='mouse',id:e.pointerId,sx:e.clientX,sy:e.clientY,r:null,c:null,
-  lift:i===3?.5:LIFT,kx:i===3?1:SPEED_X,ky:i===3?1:SPEED_Y};
+ drag={slot:i,p,el,m,w:p.w*m.pitch-gap,h:p.h*m.pitch-gap,touch:e.pointerType!=='mouse',id:e.pointerId,sx:e.clientX,sy:e.clientY,r:null,c:null,lift:LIFT,kx:SPEED_X,ky:SPEED_Y};
  try{slotEl(i).setPointerCapture(e.pointerId)}catch(err){}
  slotEl(i).classList.add('lifted');document.body.classList.add('holding');moveDrag(e);sfx.pick()}
 function moveDrag(e){const d=drag,m=d.m;let x,y;
- if(d.touch&&d.slot===3){// pièce de la réserve : juste au-dessus du doigt, sans sortir de l'écran en haut
-  if(d.y0==null)d.y0=Math.max(d.sy-d.h-m.size*.35,m.y-m.pitch*1.2); // position de départ visible, puis suit le doigt sans zone morte
-  x=e.clientX-d.w/2;y=d.y0+(e.clientY-d.sy)*1.15}
- else if(d.touch){x=d.sx+(e.clientX-d.sx)*d.kx-d.w/2;y=d.sy+(e.clientY-d.sy)*d.ky-d.h-m.size*d.lift}
+ if(d.touch){x=d.sx+(e.clientX-d.sx)*d.kx-d.w/2;y=d.sy+(e.clientY-d.sy)*d.ky-d.h-m.size*d.lift}
  else{x=e.clientX-d.w/2;y=e.clientY-d.h/2}
  x=Math.min(Math.max(x,-d.w/2),innerWidth-d.w/2);y=Math.min(Math.max(y,-d.h/2),innerHeight-d.h/2);
  d.el.style.transform=`translate(${x}px,${y}px)`;
@@ -874,8 +870,9 @@ $('#sheetClose').onclick=()=>$('#sheet').classList.remove('show');
 window.addEventListener('resize',updateMini);
 
 /* ---------- Version, mises à jour, nouveautés ---------- */
-const APP_VERSION='1.7';
+const APP_VERSION='1.8';
 const CHANGELOG={
+ '1.8':['La pièce de la réserve se prend exactement comme celles du bas'],
  '1.7':['Contour doré pendant le glisser quand l\'endroit est bon (brillant si parfait)','Bonus +5 / +15 points pour une pièce bien placée','Pièce de la réserve mieux placée sous le doigt'],
  '1.6':['Message « Bien placé ! » / « Parfait ! » quand une pièce s\'emboîte bien','Mode panique seulement quand c\'est vraiment critique','Pièce de la réserve plus agréable à reprendre','Nouveau succès : Sur mesure'],
  '1.5':['Mode panique : bords rouges et battements de cœur quand la grille devient critique','« Ouf ! » quand tu te sors d\'une situation critique'],
