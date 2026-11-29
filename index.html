@@ -306,6 +306,14 @@ body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:tran
 @keyframes dpulse{50%{box-shadow:0 0 18px rgba(255,60,90,.7);background:rgba(255,40,70,.32)}}
 .case.relief{box-shadow:0 0 0 3px rgba(46,229,157,.7),0 8px 0 var(--caseb),0 0 50px 8px rgba(46,229,157,.6)!important}
 @media (prefers-reduced-motion:reduce){.vign,.dtag,body[data-danger="3"] .score{animation:none!important}}
+
+/* bien placé */
+.nice{position:absolute;transform:translate(-50%,-50%);font:400 22px/1 "Lilita One",Nunito,sans-serif;color:#fff;white-space:nowrap;pointer-events:none;z-index:6;
+ text-shadow:0 2px 0 rgba(0,0,0,.35),0 0 14px var(--c),0 0 28px var(--c);animation:nice 1.05s cubic-bezier(.2,.9,.3,1) forwards}
+.nice.big{font-size:28px;color:#fffbe0}
+@keyframes nice{0%{opacity:0;transform:translate(-50%,-20%) scale(.4) rotate(-8deg)}22%{opacity:1;transform:translate(-50%,-60%) scale(1.15) rotate(3deg)}45%{transform:translate(-50%,-70%) scale(1) rotate(0)}100%{opacity:0;transform:translate(-50%,-150%) scale(.95)}}
+.cell.shine::before{animation:shine .5s ease-out}
+@keyframes shine{0%{background:rgba(255,255,255,.95);box-shadow:0 0 14px #fff}100%{}}
 </style>
 </head>
 <body data-theme="classic">
@@ -545,9 +553,10 @@ function computeDanger(){if(over||!grid||$('#home').classList.contains('show'))r
  const pieces=[...tray,hold].filter(Boolean);if(!pieces.length)return 0;
  const fill=grid.filter(Boolean).length,mob=pieces.map(p=>placements(p.cells)),total=mob.reduce((a,b)=>a+b,0),stuck=mob.filter(m=>m===0).length;
  if(deadEnd)return 3;
- if(total<=3||(stuck>0&&total<=6)||fill>=52)return 3;
- if(total<=10||stuck>=1||fill>=45)return 2;
- if(total<=24||fill>=36)return 1;
+ if(fill<30)return 0; // jamais de panique tant que la grille n'est pas à moitié pleine
+ if(total<=3||fill>=54)return 3;
+ if((fill>=46&&total<=12)||(stuck>=1&&total<=5))return 2;
+ if(fill>=42&&total<=20)return 1;
  return 0}
 function updateDanger(){const lvl=computeDanger();if(lvl===dangerLvl)return;const prev=dangerLvl;dangerLvl=lvl;
  if(lvl)document.body.dataset.danger=lvl;else delete document.body.dataset.danger;
@@ -557,6 +566,22 @@ function updateDanger(){const lvl=computeDanger();if(lvl===dangerLvl)return;cons
  clearInterval(beatTimer);beatTimer=null;
  if(lvl>=2){const ms=lvl===3?680:1050;beatTimer=setInterval(()=>{if(document.hidden||$('#home').classList.contains('show')||over)return;
   tone(62,.14,'sine',lvl===3?.32:.22,0,.6);tone(55,.14,'sine',lvl===3?.26:.17,.17,.6)},ms)}}
+/* ---------- Bien placé ---------- */
+// Qualité d'un placement : la pièce touche-t-elle bien les bords / autres blocs, sans créer de trou isolé ?
+const NICE=['Bien placé !','Pile poil !','Bien vu !','Propre !','Nickel !'],PERFECT=['Parfait !','Chirurgical !','Impeccable !','Sur mesure !'];
+let lastNice=-5;
+function placeQuality(placed){const set=new Set(placed);let sides=0,touch=0;const around=new Set();
+ for(const i of placed){const r=i/N|0,c=i%N;for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){const R2=r+dr,C2=c+dc,j=R2*N+C2;
+  if(R2<0||R2>=N||C2<0||C2>=N){sides++;touch++;continue}if(set.has(j))continue;sides++;if(grid[j])touch++;else around.add(j)}}
+ let holes=0;for(const j of around){const r=j/N|0,c=j%N;let open=0;for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){const R2=r+dr,C2=c+dc;if(R2>=0&&R2<N&&C2>=0&&C2<N&&!grid[R2*N+C2])open++}if(open===0)holes++}
+ return {ratio:sides?touch/sides:0,holes}}
+function nicePop(txt,r,c,col,big){const p=cellCenter(r,c);p.x=Math.min(Math.max(p.x,95),wrap.clientWidth-95);p.y=Math.max(p.y,40);const d=document.createElement('div');d.className='nice'+(big?' big':'');d.textContent=txt;d.style.cssText=`left:${p.x}px;top:${p.y}px;--c:${col}`;wrap.appendChild(d);setTimeout(()=>d.remove(),1100)}
+function checkNice(placed,p,cr,cc){if(placed.length<3)return;const q=placeQuality(placed);if(q.holes>0)return;
+ const perfect=q.ratio>=.92;if(q.ratio<.72)return;if(!perfect&&stats.pieces-lastNice<2)return;lastNice=stats.pieces;
+ const list=perfect?PERFECT:NICE;nicePop(list[Math.random()*list.length|0],cr,cc,p.color,perfect);
+ placed.forEach((i,k)=>{const el=cellEls[i];setTimeout(()=>restart(el,'shine'),k*40)});
+ tone(perfect?1047:880,.09,'sine',.07,0,1.15);tone(perfect?1568:1319,.12,'sine',.06,.07,1.1);if(perfect){tone(2093,.15,'sine',.04,.14,1.05);ring(cr,cc,p.color)}vib(6);
+ if(perfect)ach('perfect')}
 /* ---------- Effets ---------- */
 function cellCenter(r,c){const w=wrap.getBoundingClientRect(),m=metrics();return {x:m.x-w.left+c*m.pitch+m.size/2,y:m.y-w.top+r*m.pitch+m.size/2}}
 function popup(txt,r,c,lvl=1){const p=cellCenter(r,c),d=document.createElement('div');d.className='pop';d.textContent=txt;d.style.fontSize=Math.min(26+lvl*5,54)+'px';d.style.left=p.x+'px';d.style.top=p.y+'px';wrap.appendChild(d);setTimeout(()=>d.remove(),950)}
@@ -615,7 +640,7 @@ const ACH=[['first','🧱','Première ligne','Efface ta première ligne'],['comb
  ['multi3','✨','Triplé','Efface 3 lignes d\'un coup'],['multi4','💥','Quadruplé','Efface 4 lignes ou plus d\'un coup'],['clean','🧽','Table rase','Vide entièrement la grille'],
  ['bomb','💣','Boum','Déclenche une bombe'],['chain','⛓️','Réaction en chaîne','Déclenche 2 bonus en un seul coup'],['hold','📦','Prévoyant','Utilise la réserve'],
  ['s1k','🥉','1 000','Atteins 1 000 points'],['s5k','🥈','5 000','Atteins 5 000 points'],['s10k','🥇','10 000','Atteins 10 000 points'],['s25k','👑','25 000','Atteins 25 000 points'],
- ['zen1k','🧘','Zen','Atteins 1 000 points en mode Zen'],['saved','🛟','Sauvé !','Annule un coup depuis l\'écran de fin'],['chest','🎁','Chasseur de trésor','Ouvre un coffre'],
+ ['zen1k','🧘','Zen','Atteins 1 000 points en mode Zen'],['perfect','📐','Sur mesure','Pose une pièce parfaitement emboîtée'],['saved','🛟','Sauvé !','Annule un coup depuis l\'écran de fin'],['chest','🎁','Chasseur de trésor','Ouvre un coffre'],
  ['streak3','📅','Fidèle','Joue 3 jours d\'affilée'],['streak7','🗓️','Accro','Joue 7 jours d\'affilée'],['lvl5','⭐','Niveau 5','Atteins le niveau 5'],['lvl10','🌟','Niveau 10','Atteins le niveau 10']];
 function ach(id){P.ach=P.ach||{};if(P.ach[id])return;const a=ACH.find(x=>x[0]===id);if(!a)return;P.ach[id]=Date.now();saveP();toast('Succès : '+a[2]+' '+a[1]);setTimeout(()=>addXP(25),50)}
 function showAch(){P.ach=P.ach||{};const n=ACH.filter(a=>P.ach[a[0]]).length;
@@ -676,7 +701,7 @@ function place(slot,r,c){
   if(empty){banner('Grille vide !');confetti()}else if(mult>1)banner('Points x'+mult+' !');else if(n>=2)banner(PRAISE[Math.min(n,5)]);else if(combo>=2)banner('Combo x'+combo+' !');
   ach('first');if(combo>=5)ach('combo5');if(combo>=10)ach('combo10');if(n>=3)ach('multi3');if(n>=4)ach('multi4');if(empty)ach('clean');if(trig.some(t=>t[1]==='bomb'))ach('bomb');if(trig.length>=2)ach('chain');
   mission('multi',n);mission('combo',combo);mission('lines',n);if(trig.length)mission('bonus',trig.length);if(empty)mission('clean',1);
- }else{sinceClear++;if(sinceClear>=3)combo=0;sfx.place();vib(8)}
+ }else{sinceClear++;if(sinceClear>=3)combo=0;sfx.place();vib(8);setTimeout(()=>checkNice(placed,p,cr,cc),60)}
  score+=gained;
  if(score>P.best[mode]){P.best[mode]=score;if(!recordShown&&startBest>0){recordShown=true;setTimeout(()=>{banner('Nouveau record !');confetti();sfx.record()},n?800:100)}}
  while(score>=nextUndoAt){nextUndoAt+=UNDO_EVERY;if(undos<UNDO_MAX){undos++;toast('+1 annulation')}}
@@ -791,11 +816,12 @@ function showGhost(){clearGhost();const {p,r,c}=drag,g=grid.slice();
  fullLines(g).set.forEach(i=>{cellEls[i].classList.add('willclear');cellEls[i].style.setProperty('--g',p.color)})}
 function startDrag(i,e){const p=getP(i),m=metrics(),gap=m.pitch-m.size;
  const el=pieceEl(p,m.size,gap);el.id='drag';document.body.appendChild(el);
- drag={slot:i,p,el,m,w:p.w*m.pitch-gap,h:p.h*m.pitch-gap,touch:e.pointerType!=='mouse',id:e.pointerId,sx:e.clientX,sy:e.clientY,r:null,c:null};
+ drag={slot:i,p,el,m,w:p.w*m.pitch-gap,h:p.h*m.pitch-gap,touch:e.pointerType!=='mouse',id:e.pointerId,sx:e.clientX,sy:e.clientY,r:null,c:null,
+  lift:i===3?.5:LIFT,kx:i===3?1:SPEED_X,ky:i===3?1:SPEED_Y};
  try{slotEl(i).setPointerCapture(e.pointerId)}catch(err){}
  slotEl(i).classList.add('lifted');document.body.classList.add('holding');moveDrag(e);sfx.pick()}
 function moveDrag(e){const d=drag,m=d.m;let x,y;
- if(d.touch){x=d.sx+(e.clientX-d.sx)*SPEED_X-d.w/2;y=d.sy+(e.clientY-d.sy)*SPEED_Y-d.h-m.size*LIFT}
+ if(d.touch){x=d.sx+(e.clientX-d.sx)*d.kx-d.w/2;y=d.sy+(e.clientY-d.sy)*d.ky-d.h-m.size*d.lift}
  else{x=e.clientX-d.w/2;y=e.clientY-d.h/2}
  x=Math.min(Math.max(x,-d.w/2),innerWidth-d.w/2);y=Math.min(Math.max(y,-d.h/2),innerHeight-d.h/2);
  d.el.style.transform=`translate(${x}px,${y}px)`;
@@ -830,8 +856,9 @@ $('#sheetClose').onclick=()=>$('#sheet').classList.remove('show');
 window.addEventListener('resize',updateMini);
 
 /* ---------- Version, mises à jour, nouveautés ---------- */
-const APP_VERSION='1.5';
+const APP_VERSION='1.6';
 const CHANGELOG={
+ '1.6':['Message « Bien placé ! » / « Parfait ! » quand une pièce s\'emboîte bien','Mode panique seulement quand c\'est vraiment critique','Pièce de la réserve plus agréable à reprendre','Nouveau succès : Sur mesure'],
  '1.5':['Mode panique : bords rouges et battements de cœur quand la grille devient critique','« Ouf ! » quand tu te sors d\'une situation critique'],
  '1.4':['Écran de démarrage animé','Mises à jour automatiques avec écran des nouveautés','Réserve déplacée en haut à droite'],
  '1.3':['Réserve pour garder une pièce de côté','Coffre à ouvrir en fin de partie','Série de jours 🔥, rival à battre et 20 succès','Vibrations et écran de fin animé'],
