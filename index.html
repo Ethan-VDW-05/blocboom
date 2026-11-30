@@ -332,6 +332,7 @@ body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:tran
 
 .holdslot .hl .cost{color:#ff8095;font-weight:800}
 .costpop{position:fixed;transform:translate(-50%,-50%);font:400 24px/1 "Lilita One",Nunito,sans-serif;color:#ff6b85;text-shadow:0 2px 0 rgba(0,0,0,.4);pointer-events:none;z-index:150;animation:floatup .95s ease-out forwards}
+.holdslot.poor .hl .cost{color:#ff4d6d;text-decoration:line-through}
 </style>
 </head>
 <body data-theme="classic">
@@ -351,7 +352,7 @@ body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:tran
     <div class="logo">Bloc<b>Boom</b></div>
     <button class="btn" id="undoBtn" aria-label="Annuler le dernier coup"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="badge" id="undoCount">1</span></button>
   </header>
-  <div class="scores"><div class="dtag" id="dtag"><span>⚠</span><b id="dtagTxt">Attention</b></div><div class="holdslot" id="hold"><span class="hl">Réserve · <b class="cost">−25</b></span><div class="hin" id="holdIn"></div></div>
+  <div class="scores"><div class="dtag" id="dtag"><span>⚠</span><b id="dtagTxt">Attention</b></div><div class="holdslot" id="hold"><span class="hl">Réserve · <b class="cost" id="holdCost">−25</b></span><div class="hin" id="holdIn"></div></div>
     <div class="best"><span class="tag" id="modeTag">Zen</span><svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg><span id="best">0</span></div>
     <div class="score" id="score">0</div>
     <div class="combo" id="combo"><span id="comboTxt">Combo x1</span><span class="dots" id="dots"><i></i><i></i><i></i></span></div>
@@ -433,7 +434,8 @@ const LB_ON=!!(LB_URL&&LB_KEY);
 
 /* Réglages du glisser : LIFT = hauteur de la pièce au-dessus du doigt (en cases), SPEED = la pièce va plus vite que le doigt */
 const LIFT=1.8, SPEED_X=1.2, SPEED_Y=1.5;
-const HOLD_COST=25, UNDO_COST=sc=>Math.max(50,Math.round(sc*.1));
+const HOLD_BASE=25, holdCost=()=>HOLD_BASE*(holdUses+1); // 25, 50, 75, 100… de plus en plus cher dans la partie
+const UNDO_COST=sc=>Math.max(50,Math.round(sc*.1));
 const BONUS_CHANCE=.12, UNDO_EVERY=1000, UNDO_MAX=3;
 
 const N=8, PKEY='blocboom-profile', SAVEK=m=>m==='classic'?'blocboom-save':'blocboom-save-zen';
@@ -476,7 +478,7 @@ function randomPiece(){let x=Math.random()*FW,f=FAM[0];for(const F of FAM){if((x
 
 /* ---------- État de partie ---------- */
 let mode='classic', grid, spec, tray, score=0, shown=0, combo=0, sinceClear=0, over=false, drag=null;
-let segs=[];
+let segs=[],holdUses=0;
 let hold=null, xp0=0, xpMul=1, chestDone=false, rival=null, rivalPassed=false;
 let stats, undos=1, nextUndoAt=UNDO_EVERY, hist=null, startBest=0, recordShown=false, lastSub=0, overTimers=[];
 const freshStats=()=>({pieces:0,lines:0,bestCombo:0,bonus:0});
@@ -565,7 +567,7 @@ function render(){
  document.body.classList.toggle('fever',combo>=5&&!over);updateDanger();$('#comboTxt').textContent='Combo x'+combo;comboEl.classList.toggle('on',combo>1);comboEl.classList.toggle('hot',combo>=4&&combo<7);comboEl.classList.toggle('fire',combo>=7);
  [...$('#dots').children].forEach((d,k)=>d.classList.toggle('on',k<3-sinceClear));
  $('#undoCount').textContent=undos;$('#undoBtn').disabled=!hist||undos<=0;
- slots.forEach((s,i)=>s.classList.toggle('nofit',!!tray[i]&&!fitsAnywhere(grid,tray[i].cells)));holdEl.classList.toggle('nofit',!!hold&&!fitsAnywhere(grid,hold.cells));holdEl.classList.toggle('hint',!hold&&!over&&tray.some(Boolean)&&!tray.some(p=>p&&fitsAnywhere(grid,p.cells)))}
+ slots.forEach((s,i)=>s.classList.toggle('nofit',!!tray[i]&&!fitsAnywhere(grid,tray[i].cells)));$('#holdCost').textContent='−'+holdCost();holdEl.classList.toggle('poor',score<holdCost());holdEl.classList.toggle('nofit',!!hold&&!fitsAnywhere(grid,hold.cells));holdEl.classList.toggle('hint',!hold&&!over&&tray.some(Boolean)&&!tray.some(p=>p&&fitsAnywhere(grid,p.cells)))}
 const holdEl=$('#hold'),holdIn=$('#holdIn');
 const getP=i=>i===3?hold:tray[i], slotEl=i=>i===3?holdEl:slots[i];
 function renderTray(){slots.forEach((s,i)=>{s.innerHTML='';const p=tray[i];if(!p)return;
@@ -689,17 +691,17 @@ function loadRival(){const card=$('#rivalCard');if(!LB_ON||!P.name){card.hidden=
 function updateStreakUI(){const c=streakNow(),box=$('#streakBox');$('#streakN').textContent=c;$('#streakTxt').textContent=c>1?'jours':'jour';
  box.classList.toggle('off',c===0);box.classList.toggle('warn',c>0&&P.streak.last!==today())}
 /* ---------- Partie ---------- */
-function save(){store.set(SAVEK(mode),JSON.stringify({segs,grid,spec,tray,hold,score,combo,sinceClear,stats,undos,nextUndoAt,hist,over,lastSub,startBest,xp0,xpMul,chestDone}))}
+function save(){store.set(SAVEK(mode),JSON.stringify({holdUses,segs,grid,spec,tray,hold,score,combo,sinceClear,stats,undos,nextUndoAt,hist,over,lastSub,startBest,xp0,xpMul,chestDone}))}
 function load(m){try{const s=JSON.parse(store.get(SAVEK(m)));
  if(s&&!s.over&&Array.isArray(s.grid)&&s.grid.length===N*N&&Array.isArray(s.tray)&&s.tray.length===3){
   mode=m;grid=s.grid;spec=Array.isArray(s.spec)&&s.spec.length===N*N?s.spec:new Array(N*N).fill(null);tray=s.tray;score=s.score|0;shown=score;combo=s.combo|0;sinceClear=s.sinceClear|0;
-  stats=Object.assign(freshStats(),s.stats);undos=s.undos??1;nextUndoAt=s.nextUndoAt||UNDO_EVERY;hist=s.hist||null;over=false;lastSub=s.lastSub|0;hold=s.hold||null;if(hold)hold.isNew=true;xp0=s.xp0??P.xp;segs=Array.isArray(s.segs)?s.segs:[];xpMul=s.xpMul||1;chestDone=!!s.chestDone;rivalPassed=!!(rival&&score>rival.score);startBest=s.startBest??P.best[m];recordShown=score>startBest;
+  stats=Object.assign(freshStats(),s.stats);undos=s.undos??1;nextUndoAt=s.nextUndoAt||UNDO_EVERY;hist=s.hist||null;over=false;lastSub=s.lastSub|0;hold=s.hold||null;if(hold)hold.isNew=true;xp0=s.xp0??P.xp;segs=Array.isArray(s.segs)?s.segs:[];holdUses=s.holdUses|0;xpMul=s.xpMul||1;chestDone=!!s.chestDone;rivalPassed=!!(rival&&score>rival.score);startBest=s.startBest??P.best[m];recordShown=score>startBest;
   if(tray.every(x=>!x))tray=genSet();tray.forEach(p=>p&&(p.isNew=true));return tray.some(p=>p&&fitsAnywhere(grid,p.cells))||m==='zen'}}catch(e){}return false}
 const hasSave=m=>{try{const s=JSON.parse(store.get(SAVEK(m)));return !!(s&&!s.over&&s.score>0)}catch(e){return false}};
 function resetBoardFx(){deadEnd=false;overTimers.forEach(clearTimeout);overTimers=[];boardEl.classList.remove('dead');cellEls.forEach(el=>el.style.transitionDelay='');document.querySelectorAll('.modal').forEach(m=>m.classList.remove('show'))}
 function newGame(m){mode=m;grid=new Array(N*N).fill(null);spec=new Array(N*N).fill(null);score=0;shown=0;combo=0;sinceClear=0;over=false;
  stats=freshStats();undos=1;nextUndoAt=UNDO_EVERY;hist=null;startBest=P.best[mode];recordShown=false;lastSub=0;hold=null;xp0=P.xp;chestDone=false;rivalPassed=false;
- resetBoardFx();tray=genSet();segs=[];logDeal();
+ resetBoardFx();tray=genSet();segs=[];holdUses=0;logDeal();
  // récompenses du coffre pour cette partie
  xpMul=P.nextBoost?2:1;const gifts=[];
  if(P.nextUndo){undos+=P.nextUndo;gifts.push('+'+P.nextUndo+' annulation');P.nextUndo=0}
@@ -747,8 +749,8 @@ function place(slot,r,c){
  if(slot===3)hold=null;else tray[slot]=null;if(tray.every(x=>!x)){tray=genSet();logDeal();setTimeout(sfx.deal,120)}
  renderTray();land(placed.filter(i=>grid[i]));animateClear(cleared,cr,cc,combo);save();checkOver()}
 
-function stash(slot){if(slot===3||over)return;if(score<HOLD_COST){toast('Il te faut '+HOLD_COST+' points pour la réserve');sfx.drop();return}hist=JSON.stringify({grid,spec,tray,hold,score,combo,sinceClear,stats,segs});
- score-=HOLD_COST;costPop(holdEl,'−'+HOLD_COST);
+function stash(slot){if(slot===3||over)return;const hc=holdCost();if(score<hc){toast('Il te faut '+hc+' points pour la réserve');sfx.drop();return}hist=JSON.stringify({grid,spec,tray,hold,score,combo,sinceClear,stats,segs});
+ score-=hc;holdUses++;costPop(holdEl,'−'+hc);
  const p=tray[slot];if(hold){tray[slot]=hold;tray[slot].isNew=true}else tray[slot]=null;hold=p;hold.isNew=true;
  if(tray.every(x=>!x)){tray=genSet();logDeal();setTimeout(sfx.deal,120)}
  ach('hold');tone(440,.07,'triangle',.08,0,1.4);tone(660,.07,'triangle',.06,.06,1.2);vib(8);renderTray();save();checkOver()}
@@ -942,8 +944,9 @@ $('#solBtn').onclick=()=>{const b=$('#solBtn');b.textContent='Analyse en cours�
 $('#rpAgain').onclick=()=>window.__an&&playReplay(window.__an);
 $('#rpClose').onclick=()=>{rpTimers.forEach(clearTimeout);$('#replay').classList.remove('show');$('#overModal').classList.add('show')};
 /* ---------- Version, mises à jour, nouveautés ---------- */
-const APP_VERSION='2.0';
+const APP_VERSION='2.1';
 const CHANGELOG={
+ '2.1':['La réserve coûte de plus en plus cher dans une partie : 25, 50, 75, 100…'],
  '2.0':['Fin de partie : « Voir comment t\'en sortir » te rejoue la solution en animation','Le coup qui t\'a bloqué est montré en rouge','La réserve coûte 25 points','Annuler coûte 10 % de ton score (50 min.)'],
  '1.9':['La pièce de la réserve reste toujours au-dessus de ton doigt'],
  '1.8':['La pièce de la réserve se prend exactement comme celles du bas'],
