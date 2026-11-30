@@ -322,6 +322,16 @@ body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:tran
 .star{position:absolute;transform:translate(-50%,-50%);color:var(--c);font-size:18px;text-shadow:0 0 8px var(--c);pointer-events:none;z-index:5;animation:star .8s ease-out forwards}
 @keyframes star{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}25%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.2) rotate(140deg)}}
 .nice{font-size:28px!important}.nice.big{font-size:36px!important}
+
+/* replay de la solution */
+.rp-board{width:min(76vw,300px);margin:12px auto 6px;gap:3px;padding:5px}
+.rp-cap{min-height:44px;font:400 20px/1.2 "Lilita One",Nunito,sans-serif!important;color:#fff!important}
+.rp-cap small{display:block;font:700 13px/1.3 Nunito,sans-serif;color:var(--muted)}
+.rp-board .cell.hint{background:var(--g);opacity:.55;outline:3px solid #ffd60a;outline-offset:-3px;box-shadow:0 0 14px rgba(255,214,10,.8);animation:pgood .35s ease-in-out infinite alternate}
+.rp-board .cell.mine{outline:3px dashed #ff4d6d;outline-offset:-3px}
+
+.holdslot .hl .cost{color:#ff8095;font-weight:800}
+.costpop{position:fixed;transform:translate(-50%,-50%);font:400 24px/1 "Lilita One",Nunito,sans-serif;color:#ff6b85;text-shadow:0 2px 0 rgba(0,0,0,.4);pointer-events:none;z-index:150;animation:floatup .95s ease-out forwards}
 </style>
 </head>
 <body data-theme="classic">
@@ -341,7 +351,7 @@ body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:tran
     <div class="logo">Bloc<b>Boom</b></div>
     <button class="btn" id="undoBtn" aria-label="Annuler le dernier coup"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="badge" id="undoCount">1</span></button>
   </header>
-  <div class="scores"><div class="dtag" id="dtag"><span>⚠</span><b id="dtagTxt">Attention</b></div><div class="holdslot" id="hold"><span class="hl">Réserve</span><div class="hin" id="holdIn"></div></div>
+  <div class="scores"><div class="dtag" id="dtag"><span>⚠</span><b id="dtagTxt">Attention</b></div><div class="holdslot" id="hold"><span class="hl">Réserve · <b class="cost">−25</b></span><div class="hin" id="holdIn"></div></div>
     <div class="best"><span class="tag" id="modeTag">Zen</span><svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg><span id="best">0</span></div>
     <div class="score" id="score">0</div>
     <div class="combo" id="combo"><span id="comboTxt">Combo x1</span><span class="dots" id="dots"><i></i><i></i><i></i></span></div>
@@ -374,6 +384,7 @@ body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:tran
   <div class="stats" id="stats"></div>
   <div id="chestBox"><button class="chest" id="chestBtn" aria-label="Ouvrir le coffre"><span class="glowc"></span><span class="lid"></span><span class="cbody"></span><span class="lock"></span></button><p id="chestTxt" class="note">Touche le coffre !</p></div>
   <div class="lvl"><div class="top"><b id="oLvl">Niveau 1</b><span><span class="xpg" id="xpGain"></span> <span id="oXp"></span></span></div><div class="bar"><i id="oBar"></i></div></div>
+  <div class="row" id="solRow"><button class="cta soft wide" id="solBtn">💡 Voir comment t'en sortir</button></div>
   <div id="lbLine"></div>
   <div class="row"><button class="cta gold" id="undoEndBtn">Annuler le coup</button></div>
   <div class="row"><button class="cta soft" id="menuEndBtn">Menu</button><button class="cta" id="againBtn">Rejouer</button></div>
@@ -401,6 +412,13 @@ body[data-danger="2"] .dtag,body[data-danger="3"] .dtag{opacity:1;transform:tran
   <div class="row"><button class="cta wide" id="newsBtn">C'est parti !</button></div>
 </div></div>
 <div id="updating"><div class="bar"><i id="updBar"></i></div><p>Installation de la mise à jour…</p></div>
+<div class="modal" id="replay"><div class="card">
+  <h2>La solution</h2>
+  <p id="rpIntro"></p>
+  <div class="rp-board board" id="rpBoard"></div>
+  <p class="rp-cap" id="rpCap"></p>
+  <div class="row"><button class="cta soft" id="rpClose">Fermer</button><button class="cta" id="rpAgain">Revoir</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -415,6 +433,7 @@ const LB_ON=!!(LB_URL&&LB_KEY);
 
 /* Réglages du glisser : LIFT = hauteur de la pièce au-dessus du doigt (en cases), SPEED = la pièce va plus vite que le doigt */
 const LIFT=1.8, SPEED_X=1.2, SPEED_Y=1.5;
+const HOLD_COST=25, UNDO_COST=sc=>Math.max(50,Math.round(sc*.1));
 const BONUS_CHANCE=.12, UNDO_EVERY=1000, UNDO_MAX=3;
 
 const N=8, PKEY='blocboom-profile', SAVEK=m=>m==='classic'?'blocboom-save':'blocboom-save-zen';
@@ -457,6 +476,7 @@ function randomPiece(){let x=Math.random()*FW,f=FAM[0];for(const F of FAM){if((x
 
 /* ---------- État de partie ---------- */
 let mode='classic', grid, spec, tray, score=0, shown=0, combo=0, sinceClear=0, over=false, drag=null;
+let segs=[];
 let hold=null, xp0=0, xpMul=1, chestDone=false, rival=null, rivalPassed=false;
 let stats, undos=1, nextUndoAt=UNDO_EVERY, hist=null, startBest=0, recordShown=false, lastSub=0, overTimers=[];
 const freshStats=()=>({pieces:0,lines:0,bestCombo:0,bonus:0});
@@ -669,17 +689,17 @@ function loadRival(){const card=$('#rivalCard');if(!LB_ON||!P.name){card.hidden=
 function updateStreakUI(){const c=streakNow(),box=$('#streakBox');$('#streakN').textContent=c;$('#streakTxt').textContent=c>1?'jours':'jour';
  box.classList.toggle('off',c===0);box.classList.toggle('warn',c>0&&P.streak.last!==today())}
 /* ---------- Partie ---------- */
-function save(){store.set(SAVEK(mode),JSON.stringify({grid,spec,tray,hold,score,combo,sinceClear,stats,undos,nextUndoAt,hist,over,lastSub,startBest,xp0,xpMul,chestDone}))}
+function save(){store.set(SAVEK(mode),JSON.stringify({segs,grid,spec,tray,hold,score,combo,sinceClear,stats,undos,nextUndoAt,hist,over,lastSub,startBest,xp0,xpMul,chestDone}))}
 function load(m){try{const s=JSON.parse(store.get(SAVEK(m)));
  if(s&&!s.over&&Array.isArray(s.grid)&&s.grid.length===N*N&&Array.isArray(s.tray)&&s.tray.length===3){
   mode=m;grid=s.grid;spec=Array.isArray(s.spec)&&s.spec.length===N*N?s.spec:new Array(N*N).fill(null);tray=s.tray;score=s.score|0;shown=score;combo=s.combo|0;sinceClear=s.sinceClear|0;
-  stats=Object.assign(freshStats(),s.stats);undos=s.undos??1;nextUndoAt=s.nextUndoAt||UNDO_EVERY;hist=s.hist||null;over=false;lastSub=s.lastSub|0;hold=s.hold||null;if(hold)hold.isNew=true;xp0=s.xp0??P.xp;xpMul=s.xpMul||1;chestDone=!!s.chestDone;rivalPassed=!!(rival&&score>rival.score);startBest=s.startBest??P.best[m];recordShown=score>startBest;
+  stats=Object.assign(freshStats(),s.stats);undos=s.undos??1;nextUndoAt=s.nextUndoAt||UNDO_EVERY;hist=s.hist||null;over=false;lastSub=s.lastSub|0;hold=s.hold||null;if(hold)hold.isNew=true;xp0=s.xp0??P.xp;segs=Array.isArray(s.segs)?s.segs:[];xpMul=s.xpMul||1;chestDone=!!s.chestDone;rivalPassed=!!(rival&&score>rival.score);startBest=s.startBest??P.best[m];recordShown=score>startBest;
   if(tray.every(x=>!x))tray=genSet();tray.forEach(p=>p&&(p.isNew=true));return tray.some(p=>p&&fitsAnywhere(grid,p.cells))||m==='zen'}}catch(e){}return false}
 const hasSave=m=>{try{const s=JSON.parse(store.get(SAVEK(m)));return !!(s&&!s.over&&s.score>0)}catch(e){return false}};
 function resetBoardFx(){deadEnd=false;overTimers.forEach(clearTimeout);overTimers=[];boardEl.classList.remove('dead');cellEls.forEach(el=>el.style.transitionDelay='');document.querySelectorAll('.modal').forEach(m=>m.classList.remove('show'))}
 function newGame(m){mode=m;grid=new Array(N*N).fill(null);spec=new Array(N*N).fill(null);score=0;shown=0;combo=0;sinceClear=0;over=false;
  stats=freshStats();undos=1;nextUndoAt=UNDO_EVERY;hist=null;startBest=P.best[mode];recordShown=false;lastSub=0;hold=null;xp0=P.xp;chestDone=false;rivalPassed=false;
- resetBoardFx();tray=genSet();
+ resetBoardFx();tray=genSet();segs=[];logDeal();
  // récompenses du coffre pour cette partie
  xpMul=P.nextBoost?2:1;const gifts=[];
  if(P.nextUndo){undos+=P.nextUndo;gifts.push('+'+P.nextUndo+' annulation');P.nextUndo=0}
@@ -690,8 +710,8 @@ function newGame(m){mode=m;grid=new Array(N*N).fill(null);spec=new Array(N*N).fi
 const PRAISE=['','Bien !','Double !','Triple !','Incroyable !','Légendaire !'];
 
 function place(slot,r,c){
- hist=JSON.stringify({grid,spec,tray,hold,score,combo,sinceClear,stats});touchStreak();
- const p=getP(slot);const placed=p.cells.map(([dr,dc])=>(r+dr)*N+c+dc);
+ hist=JSON.stringify({grid,spec,tray,hold,score,combo,sinceClear,stats,segs});touchStreak();
+ const p=getP(slot);if(segs.length)segs[segs.length-1].moves.push({cells:p.cells,color:p.color,r,c});const placed=p.cells.map(([dr,dc])=>(r+dr)*N+c+dc);
  placed.forEach((i,k)=>{grid[i]=p.color;spec[i]=p.b&&p.b.k===k?p.b.t:null});
  stats.pieces++;
  const {set,n,rows,cols}=fullLines(grid);
@@ -724,12 +744,13 @@ function place(slot,r,c){
  P.xpf=(P.xpf||0)+gained/20*xpMul;const wx=Math.floor(P.xpf);P.xpf-=wx;addXP(wx);
  mission('pieces',stats.pieces);mission('score',score);
  bumpScore(n>0);
- if(slot===3)hold=null;else tray[slot]=null;if(tray.every(x=>!x)){tray=genSet();setTimeout(sfx.deal,120)}
+ if(slot===3)hold=null;else tray[slot]=null;if(tray.every(x=>!x)){tray=genSet();logDeal();setTimeout(sfx.deal,120)}
  renderTray();land(placed.filter(i=>grid[i]));animateClear(cleared,cr,cc,combo);save();checkOver()}
 
-function stash(slot){if(slot===3||over)return;hist=JSON.stringify({grid,spec,tray,hold,score,combo,sinceClear,stats});
+function stash(slot){if(slot===3||over)return;if(score<HOLD_COST){toast('Il te faut '+HOLD_COST+' points pour la réserve');sfx.drop();return}hist=JSON.stringify({grid,spec,tray,hold,score,combo,sinceClear,stats,segs});
+ score-=HOLD_COST;costPop(holdEl,'−'+HOLD_COST);
  const p=tray[slot];if(hold){tray[slot]=hold;tray[slot].isNew=true}else tray[slot]=null;hold=p;hold.isNew=true;
- if(tray.every(x=>!x)){tray=genSet();setTimeout(sfx.deal,120)}
+ if(tray.every(x=>!x)){tray=genSet();logDeal();setTimeout(sfx.deal,120)}
  ach('hold');tone(440,.07,'triangle',.08,0,1.4);tone(660,.07,'triangle',.06,.06,1.2);vib(8);renderTray();save();checkOver()}
 let deadEnd=false;
 // Avec la réserve : il faut poser toutes les pièces sauf une (celle qui reste/va dans la réserve) avant la prochaine donne
@@ -750,10 +771,10 @@ function showOver(){countUp($('#finalScore'),score);$('#overTitle').textContent=
  $('#stats').innerHTML=[['Meilleur combo','x'+stats.bestCombo],['Lignes',stats.lines],['Pièces posées',stats.pieces],['Bonus',stats.bonus]].map(([a,b],k)=>`<div class="stat popin" style="animation-delay:${.35+k*.12}s"><b>${b}</b><span>${a}</span></div>`).join('');
  animXP();
  const cb=$('#chestBox');cb.hidden=mode!=='classic'||chestDone;$('#chestBtn').className='chest';$('#chestTxt').className='note';$('#chestTxt').textContent='Touche le coffre !';
- const ub=$('#undoEndBtn');ub.parentElement.hidden=!(hist&&undos>0);ub.textContent=`Annuler le coup (${undos})`;
+ const ub=$('#undoEndBtn');ub.parentElement.hidden=!(hist&&undos>0);ub.textContent=`Annuler le coup (${undos}) · −${UNDO_COST(JSON.parse(hist||'{"score":0}').score)} pts`;
  // scores locaux + classement
  P.top=[...(P.top||[]),{s:score,d:Date.now()}].sort((a,b)=>b.s-a.s).slice(0,5);saveP();
- lbAfterGame();$('#overModal').classList.add('show')}
+ lbAfterGame();$('#solRow').hidden=mode!=='classic'||!segs.length;$('#solBtn').textContent='💡 Voir comment t\'en sortir';$('#overModal').classList.add('show')}
 
 function countUp(el,to){const t0=performance.now(),D=Math.min(1400,400+to/4);el.textContent='0';
  const step=t=>{const k=Math.min(1,(t-t0)/D),v=Math.round(to*(1-Math.pow(1-k,3)));el.textContent=v;if(k<1){if(Math.random()<.35)tone(800+k*600,.03,'sine',.025,0,1.1);requestAnimationFrame(step)}else{bumpEl(el)}};requestAnimationFrame(step)}
@@ -772,9 +793,11 @@ function openChest(){if(chestDone)return;chestDone=true;save();const btn=$('#che
   if(r.t==='bomb'){P.nextBomb=true;txt='Ta prochaine partie commence avec une bombe 💣'}
   if(r.t==='boost'){P.nextBoost=true;txt='XP x2 pendant ta prochaine partie'}
   ach('chest');saveP();const p=$('#chestTxt');p.className='reward';p.textContent=txt;animXP()},550)}
+function costPop(el,txt){const r=el.getBoundingClientRect(),d=document.createElement('div');d.className='costpop';d.textContent=txt;d.style.cssText=`left:${r.left+r.width/2}px;top:${r.top+r.height/2}px`;document.body.appendChild(d);setTimeout(()=>d.remove(),1000)}
 function undo(){if(!hist||undos<=0)return;if(over)ach('saved');const s=JSON.parse(hist);hist=null;undos--;
- grid=s.grid;spec=s.spec;tray=s.tray;hold=s.hold||null;if(hold)hold.isNew=true;score=s.score;combo=s.combo;sinceClear=s.sinceClear;stats=s.stats;over=false;
- resetBoardFx();tray.forEach(p=>p&&(p.isNew=true));renderTray();save();sfx.undo();toast('Coup annulé')}
+ grid=s.grid;spec=s.spec;tray=s.tray;segs=s.segs||segs;hold=s.hold||null;if(hold)hold.isNew=true;score=s.score;combo=s.combo;sinceClear=s.sinceClear;stats=s.stats;over=false;
+ const cost=UNDO_COST(score);score=Math.max(0,score-cost);shown=score;scoreEl.textContent=score;
+ resetBoardFx();tray.forEach(p=>p&&(p.isNew=true));renderTray();save();sfx.undo();toast('Coup annulé (−'+cost+' points)');costPop($('#undoBtn'),'−'+cost)}
 
 /* ---------- Classement ---------- */
 const lbHeaders=()=>({apikey:LB_KEY,Authorization:'Bearer '+LB_KEY,'Content-Type':'application/json'});
@@ -872,9 +895,56 @@ $('#tAch').onclick=showAch;$('#chestBtn').onclick=openChest;
 $('#sheetClose').onclick=()=>$('#sheet').classList.remove('show');
 window.addEventListener('resize',updateMini);
 
+/* ---------- Replay : comment t'en sortir ---------- */
+function logDeal(){segs.push({g:grid.map(x=>x||0),set:tray.filter(Boolean).map(p=>({cells:p.cells,color:p.color})),moves:[]});if(segs.length>4)segs.shift()}
+// Cherche un ordre + des positions pour poser toutes les pièces (préférence aux coups qui effacent des lignes)
+function solvePath(b,list,budget=30000){solveBudget=budget;const path=[];
+ const rec=(b,list)=>{if(!list.length)return true;const seen=new Set();
+  for(let k=0;k<list.length;k++){const key=JSON.stringify(list[k].cells);if(seen.has(key))continue;seen.add(key);const rest=list.filter((_,j)=>j!==k),cand=[];
+   for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(canPlace(b,list[k].cells,r,c)){const nb=applyBits(b,list[k].cells,r,c);cand.push({r,c,nb,free:nb.reduce((a,v)=>a+(v?0:1),0)})}
+   cand.sort((x,y)=>y.free-x.free);
+   for(const o of cand){if(--solveBudget<0)return false;path.push({p:list[k],r:o.r,c:o.c});if(rec(o.nb,rest))return true;path.pop()}}
+  return false};
+ return rec(b,list)?path:null}
+// Deux lots : placer le lot A de façon à ce que le lot B rentre ensuite
+function solveTwo(b,A,B,ms=1800){const t0=performance.now(),pathA=[],seenEnd=new Set();let res=null,stop=false;
+ const rec=(b,list)=>{if(stop)return;if(performance.now()-t0>ms){stop=true;return}
+  if(!list.length){const key=b.join('');if(seenEnd.has(key))return;seenEnd.add(key);const pb=solvePath(b,B,8000);if(pb){res={a:pathA.slice(),b:pb};stop=true}return}
+  const seen=new Set();for(let k=0;k<list.length&&!stop;k++){const key=JSON.stringify(list[k].cells);if(seen.has(key))continue;seen.add(key);const rest=list.filter((_,j)=>j!==k);
+   for(let r=0;r<N&&!stop;r++)for(let c=0;c<N&&!stop;c++)if(canPlace(b,list[k].cells,r,c)){pathA.push({p:list[k],r,c});rec(applyBits(b,list[k].cells,r,c),rest);pathA.pop()}}};
+ rec(b,A);return res}
+const sameMove=(m,s)=>m&&s&&JSON.stringify(m.cells)===JSON.stringify(s.p.cells)&&m.r===s.r&&m.c===s.c;
+function analyse(){const last=segs[segs.length-1];if(!last)return null;const b0=toBits(last.g);
+ const one=solvePath(b0,last.set,40000);
+ if(one){let k=one.findIndex((s,i)=>!sameMove(last.moves[i],s));return {start:last.g,steps:[one],mine:last.moves,wrong:k<0?0:k,two:false}}
+ const prev=segs[segs.length-2];if(prev){const two=solveTwo(toBits(prev.g),prev.set,last.set);
+  if(two){let k=two.a.findIndex((s,i)=>!sameMove(prev.moves[i],s));return {start:prev.g,steps:[two.a,two.b],mine:prev.moves,wrong:k<0?0:k,two:true}}}
+ return {none:true}}
+let rpTimers=[];
+function rpRender(cells,colors){colors.forEach((c,i)=>{const el=cells[i];el.className='cell'+(c?' filled':'');if(c)el.style.setProperty('--c',c);else el.style.removeProperty('--c')})}
+function playReplay(an){rpTimers.forEach(clearTimeout);rpTimers=[];const bd=$('#rpBoard');bd.innerHTML='';const cells=[];for(let i=0;i<N*N;i++){const d=document.createElement('div');d.className='cell';bd.appendChild(d);cells.push(d)}
+ const colors=an.start.map(x=>x||null);rpRender(cells,colors);const cap=$('#rpCap');let t=500;const at=(fn,dt)=>{rpTimers.push(setTimeout(fn,t));t+=dt};
+ const putPiece=(p,r,c)=>{p.cells.forEach(([dr,dc])=>colors[(r+dr)*N+c+dc]=p.color);rpRender(cells,colors);p.cells.forEach(([dr,dc])=>restart(cells[(r+dr)*N+c+dc],'land'));sfx.place();
+  const fl=fullLines(colors);if(fl.n){setTimeout(()=>{fl.set.forEach(i=>cells[i].classList.add('clearing'));sfx.clear(fl.n,1)},250);setTimeout(()=>{fl.set.forEach(i=>colors[i]=null);rpRender(cells,colors)},700)}};
+ const mine=an.mine[an.wrong];
+ an.steps.forEach((st,si)=>st.forEach((s2,i)=>{
+  if(si===0&&i===an.wrong&&mine){
+   at(()=>{cap.innerHTML='Toi, tu as joué ça…<small>C\'est ce coup qui t\'a bloqué</small>';mine.cells.forEach(([dr,dc])=>{const el=cells[(mine.r+dr)*N+mine.c+dc];if(el){el.classList.add('mine');el.style.setProperty('--g',mine.color)}});tone(300,.15,'sine',.06,0,.7)},1600);
+   at(()=>{cells.forEach(el=>el.classList.remove('mine'));cap.innerHTML='Il fallait plutôt jouer ça 👇'},700)}
+  at(()=>{cap.innerHTML=(si===1&&i===0?'Puis avec les pièces suivantes…<small>Coup 1/'+st.length+'</small>':'Coup '+(i+1)+'/'+st.length);
+   s2.p.cells.forEach(([dr,dc])=>{const el=cells[(s2.r+dr)*N+s2.c+dc];el.classList.add('hint');el.style.setProperty('--g',s2.p.color)});tone(880,.05,'sine',.04,0,1.1)},900);
+  at(()=>putPiece(s2.p,s2.r,s2.c),1100)}));
+ at(()=>{cap.innerHTML='Et voilà, tout rentre ! ✅<small>Avec les mêmes pièces, tu pouvais continuer.</small>';sfx.record()},0)}
+$('#solBtn').onclick=()=>{const b=$('#solBtn');b.textContent='Analyse en cours…';setTimeout(()=>{const an=analyse();
+ if(!an||an.none){b.textContent='Pas de solution : même avec les meilleurs coups, ces pièces ne rentraient pas 😅';return}
+ b.textContent='💡 Voir comment t\'en sortir';$('#rpIntro').textContent=an.two?'Le problème venait du lot de pièces d\'avant. Voilà comment les poser pour que les suivantes rentrent :':'Voilà comment poser tes dernières pièces pour qu\'elles rentrent toutes :';
+ $('#overModal').classList.remove('show');$('#replay').classList.add('show');window.__an=an;playReplay(an)},60)};
+$('#rpAgain').onclick=()=>window.__an&&playReplay(window.__an);
+$('#rpClose').onclick=()=>{rpTimers.forEach(clearTimeout);$('#replay').classList.remove('show');$('#overModal').classList.add('show')};
 /* ---------- Version, mises à jour, nouveautés ---------- */
-const APP_VERSION='1.9';
+const APP_VERSION='2.0';
 const CHANGELOG={
+ '2.0':['Fin de partie : « Voir comment t\'en sortir » te rejoue la solution en animation','Le coup qui t\'a bloqué est montré en rouge','La réserve coûte 25 points','Annuler coûte 10 % de ton score (50 min.)'],
  '1.9':['La pièce de la réserve reste toujours au-dessus de ton doigt'],
  '1.8':['La pièce de la réserve se prend exactement comme celles du bas'],
  '1.7':['Contour doré pendant le glisser quand l\'endroit est bon (brillant si parfait)','Bonus +5 / +15 points pour une pièce bien placée','Pièce de la réserve mieux placée sous le doigt'],
